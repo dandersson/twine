@@ -271,6 +271,104 @@ def test_logs_config_values(config, caplog):
     ]
 
 
+def test_get_username_from_netrc(monkeypatch, config, caplog):
+    caplog.set_level(logging.INFO, "twine")
+    monkeypatch.setattr(auth, "keyring", None)
+    monkeypatch.setattr(
+        auth.requests.utils,
+        "get_netrc_auth",
+        lambda url: ("netrc_user", "netrc_pw"),
+    )
+
+    res = auth.Resolver(config, auth.CredentialInput())
+    assert res.username == "netrc_user"
+    assert "username set from netrc" in caplog.messages
+
+
+def test_get_password_from_netrc(monkeypatch, config, caplog):
+    caplog.set_level(logging.INFO, "twine")
+    monkeypatch.setattr(auth, "keyring", None)
+    monkeypatch.setattr(
+        auth.requests.utils,
+        "get_netrc_auth",
+        lambda url: ("netrc_user", "netrc_pw"),
+    )
+
+    res = auth.Resolver(config, auth.CredentialInput("netrc_user"))
+    assert res.password == "netrc_pw"
+    assert "password set from netrc" in caplog.messages
+
+
+def test_get_username_and_password_from_netrc_overrides_prompt(
+    monkeypatch, config, caplog
+):
+    """Both credentials provided from netrc; interactive prompt is never reached."""
+    caplog.set_level(logging.INFO, "twine")
+    monkeypatch.setattr(auth, "keyring", None)
+    monkeypatch.setattr(
+        auth.requests.utils,
+        "get_netrc_auth",
+        lambda url: ("netrc_user", "netrc_pw"),
+    )
+    # Poison the prompt helpers so the test would fail if they were called.
+    monkeypatch.setattr(
+        auth,
+        "input",
+        lambda prompt: (_ for _ in ()).throw(AssertionError("prompt called")),
+        raising=False,
+    )
+
+    res = auth.Resolver(config, auth.CredentialInput())
+    assert res.username == "netrc_user"
+    assert res.password == "netrc_pw"
+    assert "username set from netrc" in caplog.messages
+    assert "password set from netrc" in caplog.messages
+
+
+def test_keyring_takes_precedence_over_netrc(monkeypatch, config, caplog):
+    caplog.set_level(logging.INFO, "twine")
+
+    class MockKeyring:
+        @staticmethod
+        def get_credential(system, user):
+            return auth.CredentialInput("keyring_user", "keyring_pw")
+
+        @staticmethod
+        def get_password(system, user):
+            return "keyring_pw"
+
+    monkeypatch.setattr(auth, "keyring", MockKeyring)
+    # netrc would return different values if consulted.
+    monkeypatch.setattr(
+        auth.requests.utils,
+        "get_netrc_auth",
+        lambda url: ("netrc_user", "netrc_pw"),
+    )
+
+    res = auth.Resolver(config, auth.CredentialInput())
+    assert res.username == "keyring_user"
+    assert res.password == "keyring_pw"
+    assert "username set from keyring" in caplog.messages
+    assert "password set from keyring" in caplog.messages
+    assert "username set from netrc" not in caplog.messages
+    assert "password set from netrc" not in caplog.messages
+
+
+def test_non_interactive_uses_netrc(monkeypatch, config):
+    """Private (non-interactive) resolver succeeds when netrc has credentials."""
+    monkeypatch.setattr(auth, "keyring", None)
+    monkeypatch.setattr(
+        auth.requests.utils,
+        "get_netrc_auth",
+        lambda url: ("netrc_user", "netrc_pw"),
+    )
+
+    res = auth.Private(config, auth.CredentialInput())
+    # Should not raise NonInteractive.
+    assert res.username == "netrc_user"
+    assert res.password == "netrc_pw"
+
+
 @pytest.mark.parametrize(
     "password, warning",
     [

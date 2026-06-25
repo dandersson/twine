@@ -9,6 +9,7 @@ from typing import cast
 from urllib.parse import urlparse
 
 import requests.auth
+import requests.utils
 from id import AmbientCredentialError
 from id import detect_credential
 
@@ -263,10 +264,28 @@ class Resolver:
             logger.warning("Error getting password from keyring", exc_info=exc)
         return None
 
+    @functools.lru_cache()
+    def get_netrc_credentials(self) -> t.Optional[t.Tuple[str, str]]:
+        """Get credentials from `~/.netrc`.
+
+        Delegates to ``requests.utils.get_netrc_auth``, which reads the
+        standard ``~/.netrc`` (or ``$NETRC``) file and looks up the entry
+        matching the repository's hostname. Returns a ``(login, password)``
+        tuple when a matching entry is found, otherwise ``None``.
+        """
+        if repository_url := self.config.get("repository"):
+            return requests.utils.get_netrc_auth(repository_url)
+        return None
+
     def username_from_keyring_or_prompt(self) -> str:
         username = self.get_username_from_keyring()
         if username:
             logger.info("username set from keyring")
+            return username
+
+        if netrc_creds := self.get_netrc_credentials():
+            username, _ = netrc_creds
+            logger.info("username set from netrc")
             return username
 
         return self.prompt("username", input)
@@ -283,6 +302,11 @@ class Resolver:
             )
             if (token := self.make_trusted_publishing_token()) is not None:
                 return token
+
+        if netrc_creds := self.get_netrc_credentials():
+            logger.info("password set from netrc")
+            _, password = netrc_creds
+            return password
 
         # Prompt for API token when required.
         what = "API token" if self.is_pypi() else "password"

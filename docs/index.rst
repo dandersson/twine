@@ -144,6 +144,17 @@ home directory, or provided with the ``--config-file`` option. For details on
 writing and using ``.pypirc``, see the `specification <pypirc_>`_ in the Python
 Packaging User Guide.
 
+Twine resolves credentials (username and password/token) using the following
+sources, in order of precedence:
+
+#. Command-line options or ``TWINE_USERNAME`` / ``TWINE_PASSWORD`` environment
+   variables.
+#. The matching ``[repository]`` section in a ``.pypirc`` file.
+#. The system ``keyring`` (see `Keyring Support`_ below).
+#. Trusted Publishing via OpenID Connect (PyPI and TestPyPI only).
+#. ``~/.netrc`` (or ``$NETRC``) — see `Netrc Support`_ below.
+#. An interactive prompt (skipped when ``--non-interactive`` is set).
+
 Environment Variables
 ^^^^^^^^^^^^^^^^^^^^^
 
@@ -223,6 +234,47 @@ Keyring, run:
    keyring --disable
 
 See `Twine issue #338`_ for discussion and background.
+
+Netrc Support
+-------------
+
+Twine can read credentials from a ``~/.netrc`` file (or the file specified by
+the ``$NETRC`` environment variable). This uses the same lookup logic as the
+``requests`` library: the hostname of the configured repository URL is matched
+against the ``machine`` entries in the file.
+
+For example, to store an API token for PyPI in ``~/.netrc``:
+
+.. code-block:: text
+
+   machine upload.pypi.org
+   login __token__
+   password pypi-<your-token-here>
+
+And for Test PyPI:
+
+.. code-block:: text
+
+   machine test.pypi.org
+   login __token__
+   password pypi-<your-token-here>
+
+For a private repository, use its hostname:
+
+.. code-block:: text
+
+   machine my.private.registry.example.com
+   login myusername
+   password mysecretpassword
+
+.. note::
+
+   ``~/.netrc`` is consulted *after* ``.pypirc`` and ``keyring``, but *before*
+   the interactive prompt, and thus also works when ``--non-interactive`` is
+   set.
+
+   On most systems, ``~/.netrc`` should be readable only by its owner
+   (``chmod 600 ~/.netrc``).
 
 
 .. _`publishing`: https://packaging.python.org/tutorials/packaging-projects/

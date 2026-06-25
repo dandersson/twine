@@ -222,8 +222,27 @@ Where Twine gets configuration and credentials
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A user can set the repository URL, username, and/or password via
-command line, ``.pypirc`` files, environment variables, and
-``keyring``.
+command line, ``.pypirc`` files, environment variables, ``keyring``,
+and ``~/.netrc``.
+
+Twine resolves credentials in the following order of precedence (first
+match wins):
+
+#. Command-line options (``-u``/``--username``, ``-p``/``--password``) or the
+   ``TWINE_USERNAME`` / ``TWINE_PASSWORD`` environment variables.
+#. The ``[repository]`` section of a ``.pypirc`` file (``~/.pypirc`` by
+   default, or overridden with ``--config-file``).
+#. The system ``keyring`` (queried via the ``keyring`` library).
+#. Trusted Publishing via OpenID Connect (PyPI and TestPyPI only; for the
+   password/token slot).
+#. ``~/.netrc`` (or the file pointed to by the ``$NETRC`` environment
+   variable), read using the same logic as the ``requests`` library.
+#. An interactive prompt (username via :func:`input`, password/token via
+   :func:`getpass.getpass`).
+
+When ``--non-interactive`` (or ``TWINE_NON_INTERACTIVE``) is set, the
+interactive prompt is skipped and Twine raises an error if all earlier steps
+fail to supply the required credential.
 
 
 Adding a maintainer
